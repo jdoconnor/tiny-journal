@@ -29,6 +29,7 @@ Set `DAILY_EDITOR` (e.g. `nvim`, `code -w`) to use something else.
     daily --today | --yesterday | --tomorrow
     daily --date 2026-12-25 | --offset -3
     daily --calendar # open with the calendar view (also palette > Calendar)
+    daily --dark | --light | --system   # appearance, remembered (default: follows macOS)
     daily --path     # print path only (combine with any of the above)
 
 `make install` also links `tiny-journal` (same script), so a launcher can run `tiny-journal --today`.

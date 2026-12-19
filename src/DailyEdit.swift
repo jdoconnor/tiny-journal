@@ -309,10 +309,26 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
         window.makeFirstResponder(tv)
         NSApp.activate(ignoringOtherApps: true)
         if ProcessInfo.processInfo.environment["DAILY_CALENDAR"] == "1" { DispatchQueue.main.async { self.showCalendar() } }
+        let env = ProcessInfo.processInfo.environment["DAILY_APPEARANCE"] ?? ""
+        setAppearance(env.isEmpty ? (UserDefaults.standard.string(forKey: "appearance") ?? "system") : env, remember: !env.isEmpty)
         // Single window: later launches hand their file to this instance and exit.
         DistributedNotificationCenter.default().addObserver(
             self, selector: #selector(handoff(_:)), name: Editor.handoffName, object: nil)
     }
+
+    /// "system" (default), "light" or "dark"; remembered across launches.
+    func setAppearance(_ mode: String, remember: Bool = true) {
+        switch mode {
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        default: NSApp.appearance = nil
+        }
+        if remember { UserDefaults.standard.set(mode, forKey: "appearance") }
+        highlight()
+    }
+    @objc func useDark() { setAppearance("dark") }
+    @objc func useLight() { setAppearance("light") }
+    @objc func useSystem() { setAppearance("system") }
 
     static let handoffName = Notification.Name("tiny-journal.open")
 
@@ -326,6 +342,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(textView)
         NSApp.activate(ignoringOtherApps: true)
+        if let a = n.userInfo?["appearance"] as? String, !a.isEmpty { setAppearance(a) }
         if n.userInfo?["calendar"] as? String == "1" { showCalendar() }
     }
 
@@ -382,6 +399,9 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
         let today = Date()
         var all: [Command] = [
             Command(title: "Calendar") { [weak self] in self?.showCalendar() },
+            Command(title: "Dark Mode") { [weak self] in self?.setAppearance("dark") },
+            Command(title: "Light Mode") { [weak self] in self?.setAppearance("light") },
+            Command(title: "System Appearance") { [weak self] in self?.setAppearance("system") },
             Command(title: "Today") { [weak self] in self?.open(day: self!.dayString(offset: 0, from: today)) },
             Command(title: "Yesterday") { [weak self] in self?.open(day: self!.dayString(offset: -1, from: today)) },
             Command(title: "Tomorrow") { [weak self] in self?.open(day: self!.dayString(offset: 1, from: today)) },
@@ -474,7 +494,8 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
             ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"),
             ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a"),
         ])
-        add("Go", [("Command Palette…", #selector(showPalette), "P"), ("Calendar", #selector(showCalendar), "")])
+        add("Go", [("Command Palette…", #selector(showPalette), "P"), ("Calendar", #selector(showCalendar), ""),
+                    ("-", #selector(useDark), ""), ("Dark Mode", #selector(useDark), ""), ("Light Mode", #selector(useLight), ""), ("System Appearance", #selector(useSystem), "")])
         add("Todo", [("Toggle Checkbox", #selector(toggleCheckbox), "\r")])
         NSApp.mainMenu = main
     }
@@ -620,7 +641,8 @@ let lockFd = open(lockPath, O_CREAT | O_RDWR, 0o600)
 if lockFd >= 0, flock(lockFd, LOCK_EX | LOCK_NB) != 0 {
     DistributedNotificationCenter.default().postNotificationName(
         Editor.handoffName, object: nil,
-        userInfo: ["path": path, "calendar": ProcessInfo.processInfo.environment["DAILY_CALENDAR"] ?? ""],
+        userInfo: ["path": path, "calendar": ProcessInfo.processInfo.environment["DAILY_CALENDAR"] ?? "",
+                   "appearance": ProcessInfo.processInfo.environment["DAILY_APPEARANCE"] ?? ""],
         deliverImmediately: true)
     Thread.sleep(forTimeInterval: 0.3)   // let the notification leave before we exit
     exit(0)
