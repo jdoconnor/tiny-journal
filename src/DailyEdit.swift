@@ -155,6 +155,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
         // Cursor at end of the file, ready to type.
         textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
         window?.title = title(for: u)
+        highlight()
         textView.scrollRangeToVisible(textView.selectedRange())
     }
 
@@ -286,8 +287,56 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
         NSApp.mainMenu = main
     }
 
+    // MARK: markdown highlighting
+    static let baseFont = NSFont.monospacedSystemFont(ofSize: 14, weight: .regular)
+    static let boldFont = NSFont.monospacedSystemFont(ofSize: 14, weight: .bold)
+    static let italicFont = NSFontManager.shared.convert(baseFont, toHaveTrait: .italicFontMask)
+    static let rules: [(NSRegularExpression, [NSAttributedString.Key: Any])] = {
+        func re(_ p: String, _ o: NSRegularExpression.Options = []) -> NSRegularExpression { try! NSRegularExpression(pattern: p, options: o) }
+        return [
+            (re(#"\*\*[^*\n]+\*\*|__[^_\n]+__"#), [.font: boldFont]),
+            (re(#"(?<![*\w])\*[^*\s][^*\n]*\*(?!\*)|(?<![_\w])_[^_\s][^_\n]*_(?![_\w])"#), [.font: italicFont]),
+            (re(#"~~[^~\n]+~~"#), [.strikethroughStyle: NSUnderlineStyle.single.rawValue, .foregroundColor: NSColor.secondaryLabelColor]),
+            (re(#"\[[^\]\n]+\]\([^)\n]+\)"#), [.foregroundColor: NSColor.linkColor]),
+            (re(#"`[^`\n]+`"#), [.foregroundColor: NSColor.systemOrange, .backgroundColor: NSColor.quaternaryLabelColor]),
+            (re(#"^\s*([-*+]|\d+\.)(?= )"#, .anchorsMatchLines), [.foregroundColor: NSColor.systemBlue, .font: boldFont]),
+            (re(#"^\s*(?:[-*+]|\d+\.) \[ \]"#, .anchorsMatchLines), [.foregroundColor: NSColor.systemRed]),
+            (re(#"^\s*(?:[-*+]|\d+\.) \[[xX]\].*$"#, .anchorsMatchLines), [.foregroundColor: NSColor.secondaryLabelColor, .strikethroughStyle: NSUnderlineStyle.single.rawValue]),
+            (re(#"^>.*$"#, .anchorsMatchLines), [.foregroundColor: NSColor.secondaryLabelColor, .font: italicFont]),
+            (re(#"^#{1,6} .*$"#, .anchorsMatchLines), [.foregroundColor: NSColor.systemPurple, .font: NSFont.monospacedSystemFont(ofSize: 15, weight: .bold)]),
+            (re(#"^(?:-{3,}|\*{3,}|_{3,})$"#, .anchorsMatchLines), [.foregroundColor: NSColor.tertiaryLabelColor]),
+        ]
+    }()
+
+    func highlight() {
+        guard let ts = textView.textStorage else { return }
+        let s = ts.string as NSString
+        let full = NSRange(location: 0, length: s.length)
+        ts.beginEditing()
+        ts.setAttributes([.font: Editor.baseFont, .foregroundColor: NSColor.labelColor], range: full)
+        // Fenced code blocks are styled as a unit and skipped by the inline rules.
+        var code: [NSRange] = []
+        var open: Int?
+        s.enumerateSubstrings(in: full, options: .byLines) { line, r, enc, _ in
+            guard let line = line else { return }
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+                if let o = open { code.append(NSRange(location: o, length: NSMaxRange(enc) - o)); open = nil } else { open = r.location }
+            }
+        }
+        if let o = open { code.append(NSRange(location: o, length: s.length - o)) }
+        for (re, attrs) in Editor.rules {
+            re.enumerateMatches(in: ts.string, range: full) { m, _, _ in
+                guard let r = m?.range, !code.contains(where: { NSIntersectionRange($0, r).length > 0 }) else { return }
+                ts.addAttributes(attrs, range: r)
+            }
+        }
+        for r in code { ts.setAttributes([.font: Editor.baseFont, .foregroundColor: NSColor.systemOrange], range: r) }
+        ts.endEditing()
+    }
+
     // MARK: saving
     func textDidChange(_ n: Notification) {
+        highlight()
         dirty = true
         saveTimer?.invalidate()
         saveTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in self?.saveNow() }
