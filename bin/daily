@@ -6,6 +6,7 @@
 #   daily -1 | +1      yesterday / tomorrow (any integer offset)
 #   daily 2026-12-25   a specific date
 #   daily --today | --yesterday | --tomorrow     same as the palette commands
+#   daily --calendar   open today's note with the calendar view showing
 #   daily --date YYYY-MM-DD | --offset N         explicit forms
 #   daily --path ...   print the path only (no editor); combine with any of the above
 #
@@ -32,6 +33,7 @@ arg=0
 while (( $# )); do
   case "$1" in
     --path)      print_only=1 ;;
+    --calendar)  export DAILY_CALENDAR=1 ;;
     --today)     arg=0 ;;
     --yesterday) arg=-1 ;;
     --tomorrow)  arg=+1 ;;

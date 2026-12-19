@@ -96,6 +96,168 @@ final class Palette: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTab
     }
 }
 
+// MARK: calendar (palette: "Calendar")
+/// Weeks run Monday-Sunday and scroll continuously, so a week that straddles two months is never split.
+final class CalendarView: NSView {
+    static let rows = 8, cellW: CGFloat = 76, cellH: CGFloat = 34, headH: CGFloat = 22
+    var cal: Calendar = { var c = Calendar(identifier: .gregorian); c.firstWeekday = 2; return c }()
+    var selected: Date { didSet { scrollIntoView(); needsDisplay = true; onSelect?(selected) } }
+    var top: Date = Date()
+    var hasNote: (Date) -> Bool = { _ in false }
+    var onSelect: ((Date) -> Void)?
+    var onOpen: ((Date) -> Void)?
+    var onClose: (() -> Void)?
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    init(selected: Date) {
+        self.selected = selected
+        super.init(frame: NSRect(x: 0, y: 0, width: CalendarView.cellW * 7, height: CalendarView.headH + CalendarView.cellH * CGFloat(CalendarView.rows)))
+        top = weekStart(selected, minusWeeks: 5)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func weekStart(_ d: Date, minusWeeks w: Int = 0) -> Date {
+        let ws = cal.dateInterval(of: .weekOfYear, for: d)?.start ?? d
+        return cal.date(byAdding: .weekOfYear, value: -w, to: ws) ?? ws
+    }
+    func day(row: Int, col: Int) -> Date { cal.date(byAdding: .day, value: row * 7 + col, to: top)! }
+
+    func scrollIntoView() {
+        let weeks = cal.dateComponents([.weekOfYear], from: top, to: weekStart(selected)).weekOfYear ?? 0
+        if weeks < 1 { top = weekStart(selected, minusWeeks: 1) }
+        else if weeks > CalendarView.rows - 2 { top = weekStart(selected, minusWeeks: CalendarView.rows - 2) }
+    }
+
+    func move(days: Int) { selected = cal.date(byAdding: .day, value: days, to: selected) ?? selected }
+
+    override func keyDown(with e: NSEvent) {
+        switch e.keyCode {
+        case 123: move(days: -1)
+        case 124: move(days: 1)
+        case 125: move(days: 7)
+        case 126: move(days: -7)
+        case 116: move(days: -28)          // page up
+        case 121: move(days: 28)           // page down
+        case 36, 76: onOpen?(selected)
+        case 53: onClose?()
+        default:
+            if e.charactersIgnoringModifiers?.lowercased() == "t" { selected = Date() } else { super.keyDown(with: e) }
+        }
+    }
+
+    override func mouseDown(with e: NSEvent) {
+        let p = convert(e.locationInWindow, from: nil)
+        guard p.y >= CalendarView.headH else { return }
+        let col = Int(p.x / CalendarView.cellW), row = Int((p.y - CalendarView.headH) / CalendarView.cellH)
+        guard (0..<7).contains(col), (0..<CalendarView.rows).contains(row) else { return }
+        selected = day(row: row, col: col)
+        if e.clickCount >= 2 { onOpen?(selected) }
+    }
+
+    override func draw(_ dirty: NSRect) {
+        let W = CalendarView.cellW, H = CalendarView.cellH, HH = CalendarView.headH
+        let small: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .medium), .foregroundColor: NSColor.secondaryLabelColor]
+        for (i, n) in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].enumerated() {
+            (n as NSString).draw(at: NSPoint(x: CGFloat(i) * W + 8, y: 5), withAttributes: small)
+        }
+        let today = Date()
+        for r in 0..<CalendarView.rows {
+            for c in 0..<7 {
+                let d = day(row: r, col: c)
+                let rect = NSRect(x: CGFloat(c) * W, y: HH + CGFloat(r) * H, width: W, height: H).insetBy(dx: 1, dy: 1)
+                let comp = cal.dateComponents([.month, .day], from: d)
+                // Alternate months get a tinted background so the boundary is obvious.
+                if (comp.month ?? 0) % 2 == 0 { NSColor.quaternaryLabelColor.setFill() } else { NSColor.clear.setFill() }
+                NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4).fill()
+                let isSel = cal.isDate(d, inSameDayAs: selected)
+                if isSel {
+                    NSColor.controlAccentColor.withAlphaComponent(0.85).setFill()
+                    NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4).fill()
+                } else if cal.isDate(d, inSameDayAs: today) {
+                    NSColor.controlAccentColor.setStroke()
+                    let b = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4); b.lineWidth = 1.5; b.stroke()
+                }
+                let note = hasNote(d)
+                let label = comp.day == 1
+                    ? { let f = DateFormatter(); f.dateFormat = "MMM d"; return f.string(from: d) }() : "\(comp.day ?? 0)"
+                let color: NSColor = isSel ? .white : (note ? .labelColor : .tertiaryLabelColor)
+                let font = NSFont.systemFont(ofSize: 13, weight: note || comp.day == 1 ? .bold : .regular)
+                (label as NSString).draw(at: NSPoint(x: rect.minX + 6, y: rect.minY + 4), withAttributes: [.font: font, .foregroundColor: color])
+                if note {
+                    (isSel ? NSColor.white : NSColor.controlAccentColor).setFill()
+                    NSBezierPath(ovalIn: NSRect(x: rect.minX + 7, y: rect.maxY - 9, width: 5, height: 5)).fill()
+                }
+            }
+        }
+    }
+}
+
+final class CalendarController: NSObject, NSWindowDelegate {
+    let panel = PalettePanel(contentRect: NSRect(x: 0, y: 0, width: 560, height: 560),
+                             styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+    let view: CalendarView
+    let title = NSTextField(labelWithString: "")
+    let preview = NSTextView()
+    let root: URL
+    let onOpen: (Date) -> Void
+    static let fmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "EEEE, MMMM d, yyyy"; return f }()
+
+    func url(for d: Date) -> URL {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+        return root.appendingPathComponent(String(format: "%04d/%02d/%02d.md", c.year!, c.month!, c.day!))
+    }
+
+    init(root: URL, start: Date, onOpen: @escaping (Date) -> Void) {
+        self.root = root; self.onOpen = onOpen
+        view = CalendarView(selected: start)
+        super.init()
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        panel.isFloatingPanel = true
+        panel.delegate = self
+
+        let content = NSView(frame: panel.frame)
+        view.frame.origin = NSPoint(x: (560 - view.frame.width) / 2, y: 560 - 38 - view.frame.height)
+        title.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        title.frame = NSRect(x: 14, y: 560 - 32, width: 530, height: 20)
+        let scroll = NSScrollView(frame: NSRect(x: 14, y: 14, width: 532, height: view.frame.origin.y - 24))
+        preview.isEditable = false
+        preview.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        preview.drawsBackground = false
+        preview.autoresizingMask = [.width]
+        scroll.documentView = preview
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.borderType = .lineBorder
+        content.addSubview(title); content.addSubview(view); content.addSubview(scroll)
+        panel.contentView = content
+
+        view.hasNote = { [unowned self] d in FileManager.default.fileExists(atPath: self.url(for: d).path) }
+        view.onSelect = { [unowned self] d in self.update(d) }
+        view.onOpen = { [unowned self] d in self.panel.close(); self.onOpen(d) }
+        view.onClose = { [unowned self] in self.panel.close() }
+    }
+
+    func update(_ d: Date) {
+        title.stringValue = CalendarController.fmt.string(from: d) + "   (Enter opens, arrows move, T = today)"
+        let text = try? String(contentsOf: url(for: d), encoding: .utf8)
+        preview.string = text ?? "No note for this day yet. Enter creates it from the template."
+        preview.textColor = text == nil ? .secondaryLabelColor : .labelColor
+        preview.scrollToBeginningOfDocument(nil)
+    }
+
+    func show(over parent: NSWindow) {
+        update(view.selected)
+        let f = parent.frame
+        panel.setFrameOrigin(NSPoint(x: f.midX - 280, y: max(40, f.maxY - 580)))
+        panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(view)
+    }
+
+    func windowDidResignKey(_ n: Notification) { panel.close() }
+}
+
 final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextViewDelegate {
     var url: URL
     var palette: Palette!
@@ -146,6 +308,25 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(tv)
         NSApp.activate(ignoringOtherApps: true)
+        if ProcessInfo.processInfo.environment["DAILY_CALENDAR"] == "1" { DispatchQueue.main.async { self.showCalendar() } }
+        // Single window: later launches hand their file to this instance and exit.
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(handoff(_:)), name: Editor.handoffName, object: nil)
+    }
+
+    static let handoffName = Notification.Name("tiny-journal.open")
+
+    @objc func handoff(_ n: Notification) {
+        guard let path = n.userInfo?["path"] as? String else { return }
+        saveNow()
+        calendarController?.panel.close()
+        palette.panel.close()
+        load(URL(fileURLWithPath: path))
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(textView)
+        NSApp.activate(ignoringOtherApps: true)
+        if n.userInfo?["calendar"] as? String == "1" { showCalendar() }
     }
 
     func load(_ u: URL) {
@@ -200,6 +381,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
     func commands(matching q: String) -> [Command] {
         let today = Date()
         var all: [Command] = [
+            Command(title: "Calendar") { [weak self] in self?.showCalendar() },
             Command(title: "Today") { [weak self] in self?.open(day: self!.dayString(offset: 0, from: today)) },
             Command(title: "Yesterday") { [weak self] in self?.open(day: self!.dayString(offset: -1, from: today)) },
             Command(title: "Tomorrow") { [weak self] in self?.open(day: self!.dayString(offset: 1, from: today)) },
@@ -258,6 +440,16 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
         load(u)
     }
 
+    var calendarController: CalendarController?
+    @objc func showCalendar() {
+        let c = CalendarController(root: browseRoot, start: currentDay ?? Date()) { [weak self] d in
+            guard let s = self else { return }
+            s.open(day: s.dayString(offset: 0, from: d))
+        }
+        calendarController = c
+        c.show(over: window)
+    }
+
     @objc func showPalette() { fileCache = nil; palette.show(over: window) }
 
     func title(for url: URL) -> String {
@@ -282,7 +474,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
             ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"),
             ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a"),
         ])
-        add("Go", [("Command Palette…", #selector(showPalette), "P")])
+        add("Go", [("Command Palette…", #selector(showPalette), "P"), ("Calendar", #selector(showCalendar), "")])
         add("Todo", [("Toggle Checkbox", #selector(toggleCheckbox), "\r")])
         NSApp.mainMenu = main
     }
@@ -420,6 +612,17 @@ guard CommandLine.arguments.count > 1 else {
     exit(2)
 }
 let path = (CommandLine.arguments[1] as NSString).expandingTildeInPath
+// One editor at a time: hold a lock for our lifetime; if it is taken, forward the file to the running editor.
+let lockPath = NSTemporaryDirectory() + "tiny-journal.lock"
+let lockFd = open(lockPath, O_CREAT | O_RDWR, 0o600)
+if lockFd >= 0, flock(lockFd, LOCK_EX | LOCK_NB) != 0 {
+    DistributedNotificationCenter.default().postNotificationName(
+        Editor.handoffName, object: nil,
+        userInfo: ["path": path, "calendar": ProcessInfo.processInfo.environment["DAILY_CALENDAR"] ?? ""],
+        deliverImmediately: true)
+    Thread.sleep(forTimeInterval: 0.3)   // let the notification leave before we exit
+    exit(0)
+}
 let app = NSApplication.shared
 let editor = Editor(url: URL(fileURLWithPath: path))
 app.setActivationPolicy(.regular)
