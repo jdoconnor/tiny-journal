@@ -2,8 +2,103 @@
 // Build: swiftc -O -o bin/daily-edit src/DailyEdit.swift -framework Cocoa
 import Cocoa
 
+// MARK: command palette (Cmd-Shift-P)
+struct Command { let title: String; let run: () -> Void }
+
+final class PalettePanel: NSPanel { override var canBecomeKey: Bool { true } }
+
+final class Palette: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate {
+    let provider: (String) -> [Command]
+    let panel: PalettePanel
+    let field = NSTextField()
+    let table = NSTableView()
+    var shown: [Command] = []
+
+    init(provider: @escaping (String) -> [Command]) {
+        self.provider = provider
+        panel = PalettePanel(contentRect: NSRect(x: 0, y: 0, width: 480, height: 260),
+                             styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+        super.init()
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        panel.isFloatingPanel = true
+        panel.delegate = self
+
+        field.frame = NSRect(x: 12, y: 220, width: 456, height: 28)
+        field.placeholderString = "Command, date (YYYY-MM-DD, -3), or file name"
+        field.font = NSFont.systemFont(ofSize: 16)
+        field.focusRingType = .none
+        field.delegate = self
+
+        let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("c")); col.width = 456
+        table.addTableColumn(col)
+        table.headerView = nil
+        table.dataSource = self; table.delegate = self
+        table.target = self; table.action = #selector(runSelected)
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 480, height: 210))
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 260))
+        content.addSubview(field); content.addSubview(scroll)
+        panel.contentView = content
+    }
+
+    func show(over parent: NSWindow) {
+        field.stringValue = ""
+        refresh()
+        let f = parent.frame
+        panel.setFrameOrigin(NSPoint(x: f.midX - 240, y: f.maxY - 300))
+        panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(field)
+    }
+
+    func refresh() {
+        shown = provider(field.stringValue)
+        table.reloadData()
+        if !shown.isEmpty { table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
+    }
+
+    func controlTextDidChange(_ n: Notification) { refresh() }
+
+    func control(_ c: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+        switch sel {
+        case #selector(NSResponder.moveDown(_:)): move(1); return true
+        case #selector(NSResponder.moveUp(_:)): move(-1); return true
+        case #selector(NSResponder.insertNewline(_:)): runSelected(); return true
+        case #selector(NSResponder.cancelOperation(_:)): panel.close(); return true
+        default: return false
+        }
+    }
+
+    func move(_ d: Int) {
+        guard !shown.isEmpty else { return }
+        let r = min(max(table.selectedRow + d, 0), shown.count - 1)
+        table.selectRowIndexes(IndexSet(integer: r), byExtendingSelection: false)
+        table.scrollRowToVisible(r)
+    }
+
+    @objc func runSelected() {
+        let r = table.selectedRow
+        guard r >= 0, r < shown.count else { return }
+        let cmd = shown[r]
+        panel.close()
+        cmd.run()
+    }
+
+    func windowDidResignKey(_ n: Notification) { panel.close() }
+    func numberOfRows(in tv: NSTableView) -> Int { shown.count }
+    func tableView(_ tv: NSTableView, viewFor col: NSTableColumn?, row: Int) -> NSView? {
+        let t = NSTextField(labelWithString: shown[row].title)
+        t.font = NSFont.systemFont(ofSize: 14)
+        return t
+    }
+}
+
 final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextViewDelegate {
-    let url: URL
+    var url: URL
+    var palette: Palette!
     var window: NSWindow!
     var textView: NSTextView!
     var saveTimer: Timer?
@@ -14,6 +109,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
     // MARK: setup
     func applicationDidFinishLaunching(_ n: Notification) {
         buildMenu()
+        palette = Palette { [weak self] q in self?.commands(matching: q) ?? [] }
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 640, height: 720))
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -37,10 +133,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
         scroll.documentView = tv
         textView = tv
 
-        tv.string = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        tv.undoManager?.removeAllActions()
-        // Cursor at end of the file, ready to type.
-        tv.setSelectedRange(NSRange(location: (tv.string as NSString).length, length: 0))
+        load(url)
 
         window = NSWindow(contentRect: scroll.frame,
                           styleMask: [.titled, .closable, .resizable, .miniaturizable],
@@ -54,6 +147,117 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
         window.makeFirstResponder(tv)
         NSApp.activate(ignoringOtherApps: true)
     }
+
+    func load(_ u: URL) {
+        url = u
+        textView.string = (try? String(contentsOf: u, encoding: .utf8)) ?? ""
+        textView.undoManager?.removeAllActions()
+        // Cursor at end of the file, ready to type.
+        textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+        window?.title = title(for: u)
+        textView.scrollRangeToVisible(textView.selectedRange())
+    }
+
+    // MARK: navigation between days
+    static let dayFmt: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f
+    }()
+
+    /// Date of the open note, from its <yyyy>/<mm>/<dd>.md path.
+    var currentDay: Date? {
+        let p = url.pathComponents.suffix(3).joined(separator: "-").replacingOccurrences(of: ".md", with: "")
+        return Editor.dayFmt.date(from: p)
+    }
+
+    func dayString(offset n: Int, from base: Date) -> String {
+        Editor.dayFmt.string(from: Calendar.current.date(byAdding: .day, value: n, to: base) ?? base)
+    }
+
+    /// Ask the `daily` script (next to this binary) for the note path; it creates the note from the template.
+    func notePath(day: String) -> URL? {
+        let exe = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0]).resolvingSymlinksInPath()
+        let script = exe.deletingLastPathComponent().appendingPathComponent("daily")
+        let p = Process(), out = Pipe()
+        p.executableURL = script
+        p.arguments = ["--path", day]
+        p.standardOutput = out
+        guard (try? p.run()) != nil else { return nil }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        guard p.terminationStatus == 0,
+              let s = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !s.isEmpty else { return nil }
+        return URL(fileURLWithPath: s)
+    }
+
+    func open(day: String) {
+        saveNow()
+        guard let u = notePath(day: day) else { NSSound.beep(); return }
+        load(u)
+    }
+
+    func commands(matching q: String) -> [Command] {
+        let today = Date()
+        var all: [Command] = [
+            Command(title: "Today") { [weak self] in self?.open(day: self!.dayString(offset: 0, from: today)) },
+            Command(title: "Yesterday") { [weak self] in self?.open(day: self!.dayString(offset: -1, from: today)) },
+            Command(title: "Tomorrow") { [weak self] in self?.open(day: self!.dayString(offset: 1, from: today)) },
+            Command(title: "Previous Day") { [weak self] in
+                guard let s = self else { return }; s.open(day: s.dayString(offset: -1, from: s.currentDay ?? today)) },
+            Command(title: "Next Day") { [weak self] in
+                guard let s = self else { return }; s.open(day: s.dayString(offset: 1, from: s.currentDay ?? today)) },
+        ]
+        let query = q.trimmingCharacters(in: .whitespaces)
+        if query.isEmpty { return all }
+        // A typed date or offset becomes its own command, offered first.
+        var typed: [Command] = []
+        if query.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil, Editor.dayFmt.date(from: query) != nil {
+            typed.append(Command(title: "Open \(query)") { [weak self] in self?.open(day: query) })
+        } else if query.range(of: #"^[+-]?\d+$"#, options: .regularExpression) != nil, let n = Int(query) {
+            let d = dayString(offset: n, from: today)
+            typed.append(Command(title: "Open \(d) (\(query) days from today)") { [weak self] in self?.open(day: d) })
+        }
+        all = all.filter { $0.title.range(of: query, options: .caseInsensitive) != nil }
+        // Files under the notes root, matched on their relative path.
+        let files = noteFiles().filter { $0.rel.range(of: query, options: .caseInsensitive) != nil }.prefix(50)
+            .map { f in Command(title: f.rel) { [weak self] in self?.openFile(f.url) } }
+        return typed + all + files
+    }
+
+    // MARK: browsing files
+    var fileCache: [(rel: String, url: URL)]?
+
+    /// Notes root: three levels above a <root>/<yyyy>/<mm>/<dd>.md note, else the file's own folder.
+    var rootOverride: URL?
+    var browseRoot: URL {
+        let dir = url.deletingLastPathComponent()
+        if currentDay != nil { rootOverride = dir.deletingLastPathComponent().deletingLastPathComponent() }
+        return rootOverride ?? dir
+    }
+
+    /// Text files under the root, newest path first (so recent days lead).
+    func noteFiles() -> [(rel: String, url: URL)] {
+        if let c = fileCache { return c }
+        let root = browseRoot.standardizedFileURL
+        var out: [(rel: String, url: URL)] = []
+        if let en = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey],
+                                                   options: [.skipsHiddenFiles, .skipsPackageDescendants]) {
+            for case let u as URL in en where ["md", "markdown", "txt"].contains(u.pathExtension.lowercased()) {
+                let rel = u.standardizedFileURL.path.replacingOccurrences(of: root.path + "/", with: "")
+                out.append((rel, u))
+            }
+        }
+        out.sort { $0.rel > $1.rel }
+        fileCache = out
+        return out
+    }
+
+    func openFile(_ u: URL) {
+        saveNow()
+        load(u)
+    }
+
+    @objc func showPalette() { fileCache = nil; palette.show(over: window) }
 
     func title(for url: URL) -> String {
         let p = url.pathComponents.suffix(3)
@@ -77,6 +281,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
             ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"),
             ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a"),
         ])
+        add("Go", [("Command Palette…", #selector(showPalette), "P")])
         add("Todo", [("Toggle Checkbox", #selector(toggleCheckbox), "\r")])
         NSApp.mainMenu = main
     }
