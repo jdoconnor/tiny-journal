@@ -24,7 +24,11 @@ Set `DAILY_EDITOR` (e.g. `nvim`, `code -w`) to use something else.
     daily -1         # yesterday
     daily +1         # tomorrow
     daily 2026-12-25
-    daily --path     # print path only
+    daily --today | --yesterday | --tomorrow
+    daily --date 2026-12-25 | --offset -3
+    daily --path     # print path only (combine with any of the above)
+
+`make install` also links `tiny-journal` (same script), so a launcher can run `tiny-journal --today`.
 
 ## Template
 
