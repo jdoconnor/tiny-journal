@@ -1,4 +1,4 @@
-PREFIX ?= /usr/local
+PREFIX ?= $(HOME)
 all: bin/daily-edit
 bin/daily-edit: src/DailyEdit.swift src/main.swift
 	swiftc -O -o $@ $^ -framework Cocoa
