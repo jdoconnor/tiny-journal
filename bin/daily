@@ -5,7 +5,11 @@
 #   daily              open today's note (creating it from the template)
 #   daily -1 | +1      yesterday / tomorrow (any integer offset)
 #   daily 2026-12-25   a specific date
-#   daily --path ...   print the path only (no editor)
+#   daily --today | --yesterday | --tomorrow     same as the palette commands
+#   daily --calendar   open today's note with the calendar view showing
+#   daily --dark | --light | --system   appearance (remembered)
+#   daily --date YYYY-MM-DD | --offset N         explicit forms
+#   daily --path ...   print the path only (no editor); combine with any of the above
 #
 # Env:
 #   DAILY_DIR       notes root          (default: ~/notes)
@@ -26,8 +30,26 @@ ROOT="${DAILY_DIR:-$HOME/notes}"
 SELF="$(cd "$(dirname "$(readlink "${BASH_SOURCE[0]}" || echo "${BASH_SOURCE[0]}")")" && pwd)"  # bin dir
 
 print_only=0
-if [[ "${1:-}" == "--path" ]]; then print_only=1; shift; fi
-arg="${1:-0}"
+arg=0
+while (( $# )); do
+  case "$1" in
+    --path)      print_only=1 ;;
+    --calendar)  export DAILY_CALENDAR=1 ;;
+    --dark)      export DAILY_APPEARANCE=dark ;;
+    --light)     export DAILY_APPEARANCE=light ;;
+    --system)    export DAILY_APPEARANCE=system ;;
+    --today)     arg=0 ;;
+    --yesterday) arg=-1 ;;
+    --tomorrow)  arg=+1 ;;
+    --date|--offset)
+      [[ $# -ge 2 ]] || { echo "daily: $1 needs a value" >&2; exit 2; }
+      arg="$2"; shift ;;
+    -h|--help)   sed -n '2,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --*)         echo "daily: unknown option '$1'" >&2; exit 2 ;;
+    *)           arg="$1" ;;
+  esac
+  shift
+done
 
 # --- date handling (BSD date on macOS, GNU date elsewhere) -------------------
 if date -v+0d >/dev/null 2>&1; then

@@ -1,2 +1,3 @@
 bin/daily-edit
 .DS_Store
+bin/daily-tests
