@@ -13,6 +13,7 @@ One bash script, no daemon, no dependencies.
 - Enter in a `- [ ]`, `-`, `*` or `1.` list starts the next item; Enter on an empty item ends the list
 - Cmd-Return toggles `[ ]`/`[x]` (adds a checkbox if the line has none)
 - Cmd-Shift-P opens a command palette: Today, Yesterday, Tomorrow, Previous/Next Day, a typed date (`2026-12-25`) or offset (`-3`), and any `.md`/`.txt` file under the notes root (type part of its path)
+- markdown highlighting: headings, bold/italic/strike, `code` and fences, links, quotes, list markers, open (red) and done (dim, struck) checkboxes
 - autosaves 0.5s after you stop typing; Cmd-W / Cmd-Q quits
 
 Set `DAILY_EDITOR` (e.g. `nvim`, `code -w`) to use something else.
