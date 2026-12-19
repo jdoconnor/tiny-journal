@@ -543,6 +543,8 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
         } catch { NSSound.beep() }
     }
 
+    func windowDidResignKey(_ n: Notification) { saveNow() }
+    func applicationDidResignActive(_ n: Notification) { saveNow() }
     func windowWillClose(_ n: Notification) { saveNow(); NSApp.terminate(nil) }
     func applicationWillTerminate(_ n: Notification) { saveNow() }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
