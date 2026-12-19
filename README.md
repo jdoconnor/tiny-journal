@@ -20,6 +20,10 @@ One bash script, no daemon, no dependencies.
 
 Set `DAILY_EDITOR` (e.g. `nvim`, `code -w`) to use something else.
 
+## Test
+
+    make test        # script tests (bash) + editor logic tests (Swift, no XCTest needed)
+
 ## Use
 
     daily            # today
