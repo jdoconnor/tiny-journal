@@ -161,6 +161,14 @@ check("root survives opening a non-day file", root.standardizedFileURL.path, edi
 check("title of a day note", "2026-02-27", editor.title(for: friday))
 check("title of a plain file", "ideas.txt", editor.title(for: root.appendingPathComponent("ideas.txt")))
 
+// MARK: reopening the running app
+editor.openFile(root.appendingPathComponent("ideas.txt"))
+tv.string = "keep me"
+editor.textDidChange(Notification(name: NSText.didChangeNotification))
+_ = editor.applicationShouldHandleReopen(NSApplication.shared, hasVisibleWindows: true)
+check("reopen shows today", Journal().day(offset: 0), str(editor.currentDay!))
+check("reopen saves what was open", "keep me", read(root.appendingPathComponent("ideas.txt")))
+
 // MARK: calendar
 let cal = CalendarView(selected: date("2026-03-02"))
 check("weeks start Monday", "2026-01-26", str(cal.top))

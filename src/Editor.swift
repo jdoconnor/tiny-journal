@@ -562,10 +562,13 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
     func applicationDidResignActive(_ n: Notification) { saveNow() }
     func windowWillClose(_ n: Notification) { saveNow(); NSApp.terminate(nil) }
     func applicationWillTerminate(_ n: Notification) { saveNow() }
-    /// Opening the app again (Finder, Dock, launcher) brings the window back.
+    /// Opening the app again (Finder, Dock, launcher) shows today's note, as a fresh launch would.
     func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if window.isMiniaturized { window.deminiaturize(nil) }
-        window.makeKeyAndOrderFront(nil)
+        calendarController?.panel.close()
+        palette?.panel.close()
+        open(day: journal.day(offset: 0))
+        if window?.isMiniaturized == true { window.deminiaturize(nil) }
+        window?.makeKeyAndOrderFront(nil)
         return false
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }

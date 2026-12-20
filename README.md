@@ -10,7 +10,7 @@ One small native binary (Swift + AppKit): no daemon, no web view, no dependencie
     export DAILY_DIR=~/notes   # in ~/.zshrc (default: ~/notes)
 
 Change the locations with `make install APPDIR=/Applications PREFIX=/usr/local`.
-Opening the app from Finder or a launcher shows today's note. Apps opened that way do not read
+Opening the app from Finder, the Dock or a launcher shows today's note, even if it is already running. Apps opened that way do not read
 `~/.zshrc`, so `DAILY_DIR` and friends apply only to the `daily` command.
 
 ## Editor
