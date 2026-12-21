@@ -19,6 +19,7 @@ Opening the app from Finder, the Dock or a launcher shows today's note, even if 
 - Calendar: weeks scroll continuously across month boundaries, dots mark days with notes, arrows move, Enter opens (creating from the template), T jumps to today; the selected day's note previews below
 - Enter in a `- [ ]`, `-`, `*` or `1.` list starts the next item; Enter on an empty item ends the list
 - Cmd-Return toggles `[ ]`/`[x]` (adds a checkbox if the line has none)
+- Monospaced font throughout (editor, palette, calendar)
 - Markdown highlighting: headings, bold/italic/strike, `code` and fences, links, quotes, list markers, open (red) and done (dim, struck) checkboxes
 - One window: running `daily` again reuses the open editor
 - Autosaves 0.5s after you stop typing and when focus is lost; Cmd-W / Cmd-Q quits
