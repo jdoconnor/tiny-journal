@@ -1,5 +1,4 @@
-// daily-edit: a tiny markdown note editor with VS Code-style list continuation.
-// Build: make (main.swift is the entry point)
+// A tiny markdown note editor with VS Code-style list continuation.
 import Cocoa
 
 // MARK: command palette (Cmd-Shift-P)
@@ -266,7 +265,16 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
     var saveTimer: Timer?
     var dirty = false
 
-    init(url: URL) { self.url = url }
+    let showCalendarOnLaunch: Bool
+    let launchAppearance: String
+    /// Remembered settings. Named, so the app bundle and a bare binary share them.
+    var defaults = UserDefaults(suiteName: "io.github.jdoconnor.tiny-journal") ?? .standard
+
+    init(url: URL, showCalendarOnLaunch: Bool = false, appearance: String = "") {
+        self.url = url
+        self.showCalendarOnLaunch = showCalendarOnLaunch
+        launchAppearance = appearance
+    }
 
     // MARK: setup
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -308,9 +316,9 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(tv)
         NSApp.activate(ignoringOtherApps: true)
-        if ProcessInfo.processInfo.environment["DAILY_CALENDAR"] == "1" { DispatchQueue.main.async { self.showCalendar() } }
-        let env = ProcessInfo.processInfo.environment["DAILY_APPEARANCE"] ?? ""
-        setAppearance(env.isEmpty ? (UserDefaults.standard.string(forKey: "appearance") ?? "system") : env, remember: !env.isEmpty)
+        if showCalendarOnLaunch { DispatchQueue.main.async { self.showCalendar() } }
+        setAppearance(launchAppearance.isEmpty ? (defaults.string(forKey: "appearance") ?? "system") : launchAppearance,
+                      remember: !launchAppearance.isEmpty)
         // Single window: later launches hand their file to this instance and exit.
         DistributedNotificationCenter.default().addObserver(
             self, selector: #selector(handoff(_:)), name: Editor.handoffName, object: nil)
@@ -323,7 +331,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
         default: NSApp.appearance = nil
         }
-        if remember { UserDefaults.standard.set(mode, forKey: "appearance") }
+        if remember { defaults.set(mode, forKey: "appearance") }
         highlight()
     }
     @objc func useDark() { setAppearance("dark") }
@@ -337,6 +345,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
         saveNow()
         calendarController?.panel.close()
         palette.panel.close()
+        rootOverride = nil
         load(URL(fileURLWithPath: path))
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
@@ -360,40 +369,23 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
     }
 
     // MARK: navigation between days
-    static let dayFmt: DateFormatter = {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f
-    }()
+    static let dayFmt = Journal.dayFmt
 
     /// Date of the open note, from its <yyyy>/<mm>/<dd>.md path.
     var currentDay: Date? {
         let p = url.pathComponents.suffix(3).joined(separator: "-").replacingOccurrences(of: ".md", with: "")
-        return Editor.dayFmt.date(from: p)
+        return Journal.date(p)
     }
 
     func dayString(offset n: Int, from base: Date) -> String {
         Editor.dayFmt.string(from: Calendar.current.date(byAdding: .day, value: n, to: base) ?? base)
     }
 
-    /// Ask the `daily` script (next to this binary) for the note path; it creates the note from the template.
-    func notePath(day: String) -> URL? {
-        let exe = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0]).resolvingSymlinksInPath()
-        let script = exe.deletingLastPathComponent().appendingPathComponent("daily")
-        let p = Process(), out = Pipe()
-        p.executableURL = script
-        p.arguments = ["--path", day]
-        p.standardOutput = out
-        guard (try? p.run()) != nil else { return nil }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        guard p.terminationStatus == 0,
-              let s = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !s.isEmpty else { return nil }
-        return URL(fileURLWithPath: s)
-    }
+    var journal = Journal()
 
     func open(day: String) {
         saveNow()
-        guard let u = notePath(day: day) else { NSSound.beep(); return }
+        guard let u = try? journal.note(day: day) else { NSSound.beep(); return }
         load(u)
     }
 
@@ -464,7 +456,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
 
     var calendarController: CalendarController?
     @objc func showCalendar() {
-        let c = CalendarController(root: browseRoot, start: currentDay ?? Date()) { [weak self] d in
+        let c = CalendarController(root: journal.root, start: currentDay ?? Date()) { [weak self] d in
             guard let s = self else { return }
             s.open(day: s.dayString(offset: 0, from: d))
         }
@@ -475,8 +467,8 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
     @objc func showPalette() { fileCache = nil; palette.show(over: window) }
 
     func title(for url: URL) -> String {
-        let p = url.pathComponents.suffix(3)
-        return p.count == 3 ? p.joined(separator: "-").replacingOccurrences(of: ".md", with: "") : url.lastPathComponent
+        let p = url.pathComponents.suffix(3).joined(separator: "-").replacingOccurrences(of: ".md", with: "")
+        return Journal.date(p) != nil ? p : url.lastPathComponent
     }
 
     func buildMenu() {
@@ -489,7 +481,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
                 m.addItem(NSMenuItem(title: t, action: sel, keyEquivalent: key))
             }
         }
-        add("daily-edit", [("Quit", #selector(NSApplication.terminate(_:)), "q")])
+        add("Tiny Journal", [("Quit", #selector(NSApplication.terminate(_:)), "q")])
         add("File", [("Save", #selector(saveNow), "s"), ("Close", #selector(NSWindow.performClose(_:)), "w")])
         add("Edit", [
             ("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"), ("-", #selector(NSText.selectAll(_:)), ""),
@@ -570,6 +562,15 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
     func applicationDidResignActive(_ n: Notification) { saveNow() }
     func windowWillClose(_ n: Notification) { saveNow(); NSApp.terminate(nil) }
     func applicationWillTerminate(_ n: Notification) { saveNow() }
+    /// Opening the app again (Finder, Dock, launcher) shows today's note, as a fresh launch would.
+    func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        calendarController?.panel.close()
+        palette?.panel.close()
+        open(day: journal.day(offset: 0))
+        if window?.isMiniaturized == true { window.deminiaturize(nil) }
+        window?.makeKeyAndOrderFront(nil)
+        return false
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
 
     // MARK: markdown list behaviour
