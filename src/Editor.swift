@@ -242,7 +242,8 @@ final class CalendarController: NSObject, NSWindowDelegate {
         title.stringValue = CalendarController.fmt.string(from: d) + "   (Enter opens, arrows move, T = today)"
         let text = try? String(contentsOf: url(for: d), encoding: .utf8)
         preview.string = text ?? "No note for this day yet. Enter creates it from the template."
-        preview.textColor = text == nil ? .secondaryLabelColor : .labelColor
+        if text != nil, let ts = preview.textStorage { Editor.highlight(ts) }
+        else { preview.textColor = .secondaryLabelColor }
         preview.scrollToBeginningOfDocument(nil)
     }
 
@@ -516,11 +517,15 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
     }()
 
     func highlight() {
-        guard let ts = textView.textStorage else { return }
+        if let ts = textView.textStorage { Editor.highlight(ts) }
+    }
+
+    /// Styles markdown in any text storage; the calendar preview shares it with the editor.
+    static func highlight(_ ts: NSTextStorage) {
         let s = ts.string as NSString
         let full = NSRange(location: 0, length: s.length)
         ts.beginEditing()
-        ts.setAttributes([.font: Editor.baseFont, .foregroundColor: NSColor.labelColor], range: full)
+        ts.setAttributes([.font: baseFont, .foregroundColor: NSColor.labelColor], range: full)
         // Fenced code blocks are styled as a unit and skipped by the inline rules.
         var code: [NSRange] = []
         var open: Int?
@@ -531,13 +536,13 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
             }
         }
         if let o = open { code.append(NSRange(location: o, length: s.length - o)) }
-        for (re, attrs) in Editor.rules {
+        for (re, attrs) in rules {
             re.enumerateMatches(in: ts.string, range: full) { m, _, _ in
                 guard let r = m?.range, !code.contains(where: { NSIntersectionRange($0, r).length > 0 }) else { return }
                 ts.addAttributes(attrs, range: r)
             }
         }
-        for r in code { ts.setAttributes([.font: Editor.baseFont, .foregroundColor: NSColor.systemOrange], range: r) }
+        for r in code { ts.setAttributes([.font: baseFont, .foregroundColor: NSColor.systemOrange], range: r) }
         ts.endEditing()
     }
 

@@ -16,7 +16,7 @@ Opening the app from Finder, the Dock or a launcher shows today's note, even if 
 ## Editor
 
 - Cmd-Shift-P opens a command palette: Today, Yesterday, Tomorrow, Previous/Next Day, Calendar, appearance, a typed date (`2026-12-25`) or offset (`-3`), and any `.md`/`.txt` file under the notes root or the open file's folder (type part of its path)
-- Calendar: weeks scroll continuously across month boundaries, dots mark days with notes, arrows move, Enter opens (creating from the template), T jumps to today; the selected day's note previews below
+- Calendar: weeks scroll continuously across month boundaries, dots mark days with notes, arrows move, Enter opens (creating from the template), T jumps to today; the selected day's note previews below, with the same highlighting as the editor
 - Enter in a `- [ ]`, `-`, `*` or `1.` list starts the next item; Enter on an empty item ends the list
 - Cmd-Return toggles `[ ]`/`[x]` (adds a checkbox if the line has none)
 - Monospaced font throughout (editor, palette, calendar)

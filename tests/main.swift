@@ -97,6 +97,10 @@ check("open not struck", true, attr(.strikethroughStyle, of: "open") == nil)
 check("fence is code", NSColor.systemOrange, color("# fenced"))
 check("no bold inside fence", Editor.baseFont, font("no**"))
 
+let preview = NSTextStorage(string: "# Head\nplain **bold**\n")
+Editor.highlight(preview)
+check("static highlight styles any storage", NSColor.systemPurple, preview.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
+
 // MARK: load and save
 editor.load(friday)
 check("load reads file", "friday note\n", tv.string)
