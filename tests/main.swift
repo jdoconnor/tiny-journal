@@ -101,6 +101,16 @@ let preview = NSTextStorage(string: "# Head\nplain **bold**\n")
 Editor.highlight(preview)
 check("static highlight styles any storage", NSColor.systemPurple, preview.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
 
+// MARK: links
+let doc = "see https://example.com/a, and [site](https://x.org/p) end"
+check("bare url", "https://example.com/a", Editor.link(at: 10, in: doc)?.absoluteString)
+check("trailing comma excluded", nil, Editor.link(at: 25, in: doc)?.absoluteString)
+check("markdown link text", "https://x.org/p", Editor.link(at: 38, in: doc)?.absoluteString)
+check("plain text is no link", nil, Editor.link(at: 1, in: doc)?.absoluteString)
+check("urls are underlined", true, { () -> Bool in
+    let ts = NSTextStorage(string: "go https://a.io now"); Editor.highlight(ts)
+    return ts.attribute(.underlineStyle, at: 5, effectiveRange: nil) != nil }())
+
 // MARK: load and save
 editor.load(friday)
 check("load reads file", "friday note\n", tv.string)

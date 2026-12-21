@@ -258,6 +258,20 @@ final class CalendarController: NSObject, NSWindowDelegate {
     func windowDidResignKey(_ n: Notification) { panel.close() }
 }
 
+/// Cmd-click opens the link under the pointer; a plain click edits as usual.
+final class JournalTextView: NSTextView {
+    override func mouseDown(with e: NSEvent) {
+        if e.modifierFlags.contains(.command), let lm = layoutManager, let tc = textContainer, !string.isEmpty {
+            let p = convert(e.locationInWindow, from: nil)
+            let o = textContainerOrigin
+            var fraction: CGFloat = 0
+            let i = lm.characterIndex(for: NSPoint(x: p.x - o.x, y: p.y - o.y), in: tc, fractionOfDistanceBetweenInsertionPoints: &fraction)
+            if fraction < 1, let url = Editor.link(at: i, in: string) { NSWorkspace.shared.open(url); return }
+        }
+        super.mouseDown(with: e)
+    }
+}
+
 final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextViewDelegate {
     var url: URL
     var palette: Palette!
@@ -286,7 +300,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
 
-        let tv = NSTextView(frame: scroll.bounds)
+        let tv = JournalTextView(frame: scroll.bounds)
         tv.autoresizingMask = [.width]
         tv.isRichText = false
         tv.allowsUndo = true
@@ -499,12 +513,33 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextVie
     static let baseFont = NSFont.monospacedSystemFont(ofSize: 14, weight: .regular)
     static let boldFont = NSFont.monospacedSystemFont(ofSize: 14, weight: .bold)
     static let italicFont = NSFontManager.shared.convert(baseFont, toHaveTrait: .italicFontMask)
+    static let urlRe = try! NSRegularExpression(pattern: #"\b[a-z][a-z0-9+.-]*://[^\s<>"')\]]+"#, options: .caseInsensitive)
+    static let mdLinkRe = try! NSRegularExpression(pattern: #"\[[^\]\n]+\]\(([^)\n]+)\)"#)
+
+    /// The URL at a character index: a `[text](url)` link or a bare URL (trailing punctuation excluded).
+    static func link(at index: Int, in text: String) -> URL? {
+        let ns = text as NSString
+        guard index >= 0, index < ns.length else { return nil }
+        let line = ns.lineRange(for: NSRange(location: index, length: 0))
+        for m in mdLinkRe.matches(in: text, range: line) where NSLocationInRange(index, m.range) {
+            let target = ns.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespaces)
+            if let u = URL(string: target), u.scheme != nil { return u }
+        }
+        for m in urlRe.matches(in: text, range: line) {
+            var r = m.range
+            while r.length > 0, ".,;:!?".contains(ns.substring(with: NSRange(location: NSMaxRange(r) - 1, length: 1))) { r.length -= 1 }
+            if NSLocationInRange(index, r), let u = URL(string: ns.substring(with: r)) { return u }
+        }
+        return nil
+    }
+
     static let rules: [(NSRegularExpression, [NSAttributedString.Key: Any])] = {
         func re(_ p: String, _ o: NSRegularExpression.Options = []) -> NSRegularExpression { try! NSRegularExpression(pattern: p, options: o) }
         return [
             (re(#"\*\*[^*\n]+\*\*|__[^_\n]+__"#), [.font: boldFont]),
             (re(#"(?<![*\w])\*[^*\s][^*\n]*\*(?!\*)|(?<![_\w])_[^_\s][^_\n]*_(?![_\w])"#), [.font: italicFont]),
             (re(#"~~[^~\n]+~~"#), [.strikethroughStyle: NSUnderlineStyle.single.rawValue, .foregroundColor: NSColor.secondaryLabelColor]),
+            (urlRe, [.foregroundColor: NSColor.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue]),
             (re(#"\[[^\]\n]+\]\([^)\n]+\)"#), [.foregroundColor: NSColor.linkColor]),
             (re(#"`[^`\n]+`"#), [.foregroundColor: NSColor.systemOrange, .backgroundColor: NSColor.quaternaryLabelColor]),
             (re(#"^\s*([-*+]|\d+\.)(?= )"#, .anchorsMatchLines), [.foregroundColor: NSColor.systemBlue, .font: boldFont]),
