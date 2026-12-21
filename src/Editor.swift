@@ -25,7 +25,7 @@ final class Palette: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTab
 
         field.frame = NSRect(x: 12, y: 220, width: 456, height: 28)
         field.placeholderString = "Command, date (YYYY-MM-DD, -3), or file name"
-        field.font = NSFont.systemFont(ofSize: 16)
+        field.font = NSFont.monospacedSystemFont(ofSize: 16, weight: .regular)
         field.focusRingType = .none
         field.delegate = self
 
@@ -90,7 +90,7 @@ final class Palette: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTab
     func numberOfRows(in tv: NSTableView) -> Int { shown.count }
     func tableView(_ tv: NSTableView, viewFor col: NSTableColumn?, row: Int) -> NSView? {
         let t = NSTextField(labelWithString: shown[row].title)
-        t.font = NSFont.systemFont(ofSize: 14)
+        t.font = NSFont.monospacedSystemFont(ofSize: 14, weight: .regular)
         return t
     }
 }
@@ -156,7 +156,7 @@ final class CalendarView: NSView {
 
     override func draw(_ dirty: NSRect) {
         let W = CalendarView.cellW, H = CalendarView.cellH, HH = CalendarView.headH
-        let small: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .medium), .foregroundColor: NSColor.secondaryLabelColor]
+        let small: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 10, weight: .medium), .foregroundColor: NSColor.secondaryLabelColor]
         for (i, n) in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].enumerated() {
             (n as NSString).draw(at: NSPoint(x: CGFloat(i) * W + 8, y: 5), withAttributes: small)
         }
@@ -181,7 +181,7 @@ final class CalendarView: NSView {
                 let label = comp.day == 1
                     ? { let f = DateFormatter(); f.dateFormat = "MMM d"; return f.string(from: d) }() : "\(comp.day ?? 0)"
                 let color: NSColor = isSel ? .white : (note ? .labelColor : .tertiaryLabelColor)
-                let font = NSFont.systemFont(ofSize: 13, weight: note || comp.day == 1 ? .bold : .regular)
+                let font = NSFont.monospacedSystemFont(ofSize: 13, weight: note || comp.day == 1 ? .bold : .regular)
                 (label as NSString).draw(at: NSPoint(x: rect.minX + 6, y: rect.minY + 4), withAttributes: [.font: font, .foregroundColor: color])
                 if note {
                     (isSel ? NSColor.white : NSColor.controlAccentColor).setFill()
@@ -218,7 +218,7 @@ final class CalendarController: NSObject, NSWindowDelegate {
 
         let content = NSView(frame: panel.frame)
         view.frame.origin = NSPoint(x: (560 - view.frame.width) / 2, y: 560 - 38 - view.frame.height)
-        title.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        title.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold)
         title.frame = NSRect(x: 14, y: 560 - 32, width: 530, height: 20)
         let scroll = NSScrollView(frame: NSRect(x: 14, y: 14, width: 532, height: view.frame.origin.y - 24))
         preview.isEditable = false
