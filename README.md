@@ -7,7 +7,7 @@ One small native binary (Swift + AppKit): no daemon, no web view, no dependencie
 
     xcode-select --install     # once, for swiftc
     make install               # ~/Applications/Tiny Journal.app, plus daily and tiny-journal in ~/bin
-    export DAILY_DIR=~/notes   # in ~/.zshrc (default: ~/notes)
+    export DAILY_DIR=~/Journal # in ~/.zshrc (default: ~/Journal)
 
 Change the locations with `make install APPDIR=/Applications PREFIX=/usr/local`.
 Opening the app from Finder, the Dock or a launcher shows today's note, even if it is already running. Apps opened that way do not read

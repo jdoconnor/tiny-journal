@@ -23,7 +23,7 @@ Usage:
   daily -- <file>            edit a file whose name starts with - or +
 
 Env:
-  DAILY_DIR       notes root      (default: ~/notes)
+  DAILY_DIR       notes root      (default: ~/Journal)
   DAILY_TEMPLATE  template file   (default: ~/.config/daily/template.md, then the bundled one)
   DAILY_EDITOR    editor command  (default: the built-in editor)
 """
@@ -103,7 +103,7 @@ struct Journal {
     private func setting(_ key: String) -> String? { env[key].flatMap { $0.isEmpty ? nil : $0 } }
 
     var root: URL {
-        let dir = setting("DAILY_DIR") ?? home + "/notes"
+        let dir = setting("DAILY_DIR") ?? home + "/Journal"
         return URL(fileURLWithPath: (dir as NSString).expandingTildeInPath).standardizedFileURL
     }
 
