@@ -7,7 +7,7 @@ One bash script, no daemon, no dependencies.
 
     xcode-select --install     # once, for swiftc
     make && make install       # builds bin/daily-edit, links daily + daily-edit into /usr/local/bin
-    export DAILY_DIR=~/notes   # in ~/.zshrc (default: ~/notes)
+    export DAILY_DIR=~/Journal # in ~/.zshrc (default: ~/Journal)
 
 `daily` opens notes in `daily-edit`, a ~200-line native AppKit editor (no web view, no runtime):
 - Enter in a `- [ ]`, `-`, `*` or `1.` list starts the next item; Enter on an empty item ends the list

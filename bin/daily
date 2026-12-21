@@ -12,7 +12,7 @@
 #   daily --path ...   print the path only (no editor); combine with any of the above
 #
 # Env:
-#   DAILY_DIR       notes root          (default: ~/notes)
+#   DAILY_DIR       notes root          (default: ~/Journal)
 #   DAILY_TEMPLATE  template file       (default: ~/.config/daily/template.md,
 #                                        then the bundled template.md)
 #   DAILY_EDITOR    editor command      (default: bundled daily-edit, $VISUAL, $EDITOR, then `open -t`)
@@ -26,7 +26,7 @@
 
 set -euo pipefail
 
-ROOT="${DAILY_DIR:-$HOME/notes}"
+ROOT="${DAILY_DIR:-$HOME/Journal}"
 SELF="$(cd "$(dirname "$(readlink "${BASH_SOURCE[0]}" || echo "${BASH_SOURCE[0]}")")" && pwd)"  # bin dir
 
 print_only=0
