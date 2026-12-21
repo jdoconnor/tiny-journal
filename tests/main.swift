@@ -32,6 +32,7 @@ let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
 tv.isRichText = false
 tv.delegate = editor
 editor.textView = tv
+editor.defaults = UserDefaults(suiteName: "tiny-journal-tests")!
 
 /// Put `text` in the editor with the caret at the end (or at `caret`).
 func setText(_ text: String, caret: Int? = nil) {
@@ -122,6 +123,16 @@ check("open saves the previous note", "unsaved", read(friday))
 check("open switches note", true, editor.url.path.hasSuffix("/2026/03/02.md"))
 check("open creates from template", true, tv.string.hasPrefix("# Monday, March 2, 2026"))
 
+// MARK: command line
+func parse(_ a: String...) -> Options? { try? Options.parse(a) }
+check("no args is today", Options.Target.day(offset: 0), parse()?.target)
+check("file argument", .file("notes.md"), parse("notes.md")?.target)
+check("--date", .date("2026-03-02"), parse("--date", "2026-03-02")?.target)
+check("signed offset", .day(offset: -2), parse("-2")?.target)
+check("flags", true, parse("--calendar", "--dark").map { $0.calendar && $0.appearance == "dark" })
+check("unknown flag rejected", nil, parse("--nope")?.target)
+check("journal root", root.standardizedFileURL.path, Journal().root.path)
+
 // MARK: palette
 func titles(_ q: String) -> [String] { editor.commands(matching: q).map { $0.title } }
 let all = titles("")
@@ -146,6 +157,17 @@ check("Next Day", "2026-03-02", str(editor.currentDay!))
 
 editor.openFile(root.appendingPathComponent("ideas.txt"))
 check("root survives opening a non-day file", root.standardizedFileURL.path, editor.browseRoot.standardizedFileURL.path)
+
+check("title of a day note", "2026-02-27", editor.title(for: friday))
+check("title of a plain file", "ideas.txt", editor.title(for: root.appendingPathComponent("ideas.txt")))
+
+// MARK: reopening the running app
+editor.openFile(root.appendingPathComponent("ideas.txt"))
+tv.string = "keep me"
+editor.textDidChange(Notification(name: NSText.didChangeNotification))
+_ = editor.applicationShouldHandleReopen(NSApplication.shared, hasVisibleWindows: true)
+check("reopen shows today", Journal().day(offset: 0), str(editor.currentDay!))
+check("reopen saves what was open", "keep me", read(root.appendingPathComponent("ideas.txt")))
 
 // MARK: calendar
 let cal = CalendarView(selected: date("2026-03-02"))
