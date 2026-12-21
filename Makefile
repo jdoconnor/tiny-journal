@@ -20,6 +20,7 @@ install: all
 	cp bin/daily "$(APP)/Contents/MacOS/daily"
 	cp Info.plist "$(APP)/Contents/Info.plist"
 	cp template.md "$(APP)/Contents/Resources/template.md"
+	cp assets/AppIcon.icns "$(APP)/Contents/Resources/AppIcon.icns"
 	codesign --force --sign - "$(APP)"
 	ln -sf "$(APP)/Contents/MacOS/daily" "$(PREFIX)/bin/daily"
 	ln -sf "$(APP)/Contents/MacOS/daily" "$(PREFIX)/bin/tiny-journal"
